@@ -9,6 +9,7 @@ Architecture:
     - `app.py` handles UI rendering, dynamic controls, caching, safe CSV exports, and charts.
 """
 
+import html
 from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
@@ -35,12 +36,178 @@ DB_PATH = BASE_DIR / "data" / "cleaned" / "karachi_housing.db"
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
+_DARK_BG = "#0F172A"
+_DARK_PANEL = "#131D31"
+_DARK_GRID = "#243047"
+_DARK_SPINE = "#334155"
+_DARK_TEXT = "#E5E7EB"
+_DARK_MUTED = "#94A3B8"
+_EXECUTIVE_PALETTE = ["#10B981", "#14B8A6", "#38BDF8", "#F59E0B", "#A78BFA"]
+
+_DARK_EXECUTIVE_CSS = """
+<style>
+    .stApp {
+        background: radial-gradient(circle at 12% 0%, #102033 0%, #090E1A 50%, #060A13 100%);
+    }
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0D1526 0%, #080D18 100%);
+        border-right: 1px solid #1E293B;
+    }
+    .hero-banner {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(15, 23, 42, 0.92) 52%, rgba(56, 189, 248, 0.10) 100%);
+        border: 1px solid #1F3247;
+        border-left: 4px solid #10B981;
+        border-radius: 14px;
+        padding: 1.35rem 1.6rem;
+        margin-bottom: 1.1rem;
+    }
+    .hero-eyebrow {
+        color: #34D399;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 0.35rem;
+    }
+    .hero-title {
+        color: #F8FAFC;
+        font-size: 1.95rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.35rem 0;
+        line-height: 1.15;
+    }
+    .hero-subtitle {
+        color: #94A3B8;
+        font-size: 0.95rem;
+        margin: 0;
+        line-height: 1.45;
+    }
+    .status-pill {
+        display: inline-block;
+        background: rgba(16, 185, 129, 0.15);
+        color: #34D399;
+        border: 1px solid rgba(16, 185, 129, 0.38);
+        border-radius: 999px;
+        padding: 0.22rem 0.72rem;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        margin-bottom: 0.5rem;
+    }
+    .rank-badge {
+        display: inline-block;
+        background: rgba(56, 189, 248, 0.15);
+        color: #7DD3FC;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        border-radius: 999px;
+        padding: 0.16rem 0.62rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        margin-bottom: 0.45rem;
+    }
+    .sidebar-brand {
+        font-size: 1.2rem;
+        font-weight: 800;
+        color: #F8FAFC;
+        letter-spacing: -0.01em;
+        margin-bottom: 0.15rem;
+    }
+    div[data-testid="stMetric"] {
+        background: linear-gradient(180deg, #111A2C 0%, #0D1424 100%);
+        border: 1px solid #1E293B;
+        border-radius: 12px;
+        padding: 0.85rem 1rem;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    }
+    div[data-testid="stMetric"] label {
+        color: #94A3B8 !important;
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    div[data-testid="stMetricValue"] {
+        color: #F8FAFC !important;
+        font-weight: 750 !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background: linear-gradient(180deg, #101A2C 0%, #0C1322 100%);
+        border: 1px solid #1F3047 !important;
+        border-radius: 14px !important;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+    div[data-testid="stDataFrame"] {
+        border: 1px solid #1E293B;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    div[data-testid="stAlert"] {
+        border-radius: 10px;
+    }
+    div[data-testid="stDownloadButton"] button,
+    div[data-testid="stButton"] button {
+        border-radius: 10px;
+        font-weight: 600;
+    }
+    button[data-baseweb="tab"] {
+        font-weight: 600;
+    }
+    hr {
+        border-color: #1E293B !important;
+    }
+</style>
+"""
+
+
+def _cycle_palette(count: int) -> list[str]:
+    """Return a cohesive Dark Executive palette of any requested length."""
+    return [_EXECUTIVE_PALETTE[i % len(_EXECUTIVE_PALETTE)] for i in range(max(count, 1))]
+
+
+def _apply_dark_chart_theme(fig: plt.Figure, ax: plt.Axes) -> None:
+    """Harmonize Matplotlib/Seaborn figures with the Dark Executive UI palette."""
+    fig.patch.set_facecolor(_DARK_BG)
+    ax.set_facecolor(_DARK_PANEL)
+    ax.grid(True, axis="y", linestyle="--", linewidth=0.7, color=_DARK_GRID, alpha=0.85)
+    ax.set_axisbelow(True)
+    ax.tick_params(colors=_DARK_MUTED, labelsize=9)
+    ax.xaxis.label.set_color(_DARK_TEXT)
+    ax.yaxis.label.set_color(_DARK_TEXT)
+    ax.xaxis.label.set_fontsize(9.5)
+    ax.yaxis.label.set_fontsize(9.5)
+    ax.title.set_color("#F8FAFC")
+    ax.title.set_fontsize(11)
+    ax.title.set_fontweight("bold")
+    for spine_name in ("top", "right"):
+        ax.spines[spine_name].set_visible(False)
+    for spine_name in ("left", "bottom"):
+        ax.spines[spine_name].set_color(_DARK_SPINE)
+        ax.spines[spine_name].set_linewidth(0.9)
+
 VIEW_OPTIONS = [
     "1. Find Similar Homes (Matcher)",
     "2. Neighborhood SQL Explorer",
-    "3. Honest EDA Charts",
+    "3. Market Charts",
     "4. Raw vs Clean ETL Audit",
 ]
+
+_AUDIT_COLUMN_CONFIG = {
+    "listing_id": st.column_config.TextColumn("Listing ID"),
+    "title": st.column_config.TextColumn("Title"),
+    "area_id": st.column_config.TextColumn("Area ID"),
+    "area_raw": st.column_config.TextColumn("Raw Area"),
+    "area_name": st.column_config.TextColumn("Neighborhood"),
+    "zone": st.column_config.TextColumn("Zone"),
+    "bedrooms": st.column_config.NumberColumn("Beds", format="%d"),
+    "baths": st.column_config.NumberColumn("Baths", format="%d"),
+    "sqft": st.column_config.NumberColumn("Sq Ft", format="%,d"),
+    "price_crore": st.column_config.NumberColumn("Price (Cr)", format="%.2f"),
+    "price_per_sqft": st.column_config.NumberColumn("Price / Sq Ft (PKR)", format="%,.0f"),
+    "year_built": st.column_config.NumberColumn("Year Built", format="%d"),
+    "removal_reason": st.column_config.TextColumn("Reason Removed"),
+}
 
 
 def sanitize_csv_for_export(df: pd.DataFrame) -> pd.DataFrame:
@@ -201,8 +368,7 @@ def _compute_dynamic_findings(
     if not empty_areas_df.empty:
         empty_names = ", ".join(empty_areas_df["area_name"].tolist())
         findings.append(
-            f"**Catalog Supply Gap:** The `LEFT JOIN` audit surfaced **{len(empty_areas_df)}** neighborhood(s) "
-            f"with zero active listings: **{empty_names}**."
+            f"**Catalog Supply Gap:** **{len(empty_areas_df)}** neighborhood(s) have no listings yet: **{empty_names}**."
         )
     return findings
 
@@ -212,17 +378,34 @@ def _render_matcher_view(listings_with_metrics: pd.DataFrame) -> None:
     st.subheader("Pick Your Ideal Home Specs")
 
     bedroom_options = sorted(listings_with_metrics["bedrooms"].dropna().astype(int).unique().tolist())
-    default_bed_idx = min(1, len(bedroom_options) - 1)
+    bed_median = float(listings_with_metrics["bedrooms"].dropna().astype(float).median())
+    default_bed_idx = min(
+        range(len(bedroom_options)),
+        key=lambda i: (abs(bedroom_options[i] - bed_median), bedroom_options[i]),
+    )
 
     sqft_vals = listings_with_metrics["sqft"].dropna().astype(float)
     sqft_min = int(np.floor(sqft_vals.min() / 100.0) * 100)
     sqft_max = int(np.ceil(sqft_vals.max() / 100.0) * 100)
-    sqft_default = int(np.clip(round(float(sqft_vals.median()) / 100.0) * 100, sqft_min, sqft_max))
+    sqft_step = 100
+    sqft_default = int(
+        np.clip(sqft_min + round((float(sqft_vals.median()) - sqft_min) / sqft_step) * sqft_step, sqft_min, sqft_max)
+    )
 
     price_vals = listings_with_metrics["price_crore"].dropna().astype(float)
-    price_min = float(np.floor(price_vals.min() * 5.0) / 5.0)
-    price_max = float(np.ceil(price_vals.max() * 5.0) / 5.0)
-    price_default = float(np.clip(round(float(price_vals.median()) * 5.0) / 5.0, price_min, price_max))
+    price_step = 0.2
+    price_min = round(float(np.floor(price_vals.min() / price_step) * price_step), 1)
+    price_max = round(float(np.ceil(price_vals.max() / price_step) * price_step), 1)
+    price_default = round(
+        float(
+            np.clip(
+                price_min + round((float(price_vals.median()) - price_min) / price_step) * price_step,
+                price_min,
+                price_max,
+            )
+        ),
+        1,
+    )
 
     area_options = ["All Areas"] + sorted(listings_with_metrics["area_name"].dropna().unique().tolist())
 
@@ -305,7 +488,9 @@ def _render_matcher_view(listings_with_metrics: pd.DataFrame) -> None:
         row = matches_df.iloc[idx]
         with card_cols[idx]:
             with st.container(border=True):
-                st.markdown(f"**#{idx + 1} · {row['listing_id']} — {row['title']}**")
+                badge_label = html.escape(f"RANK #{idx + 1} · {row['listing_id']}")
+                st.markdown(f"<span class='rank-badge'>{badge_label}</span>", unsafe_allow_html=True)
+                st.markdown(f"**{row['title']}**")
                 st.caption(f"{row['area_name']} · {row['zone']} Zone")
                 st.metric("Price (PKR Crore)", f"{row['price_crore']:.2f} Cr", _format_budget_diff(row["budget_diff_crore"]), delta_color="inverse")
                 st.progress(float(np.clip(row["match_pct"] / 100.0, 0.0, 1.0)), text=f"Match Score: {row['match_pct']:.1f}%")
@@ -316,8 +501,8 @@ def _render_matcher_view(listings_with_metrics: pd.DataFrame) -> None:
 
     st.markdown("#### Full Comparison Table")
     st.caption(
-        "Budget Diff (`budget_diff_crore`): **+ means over budget, - means under budget.** "
-        "`price_per_sqft` is computed as `(price_crore * 10,000,000) / sqft`."
+        "Budget Diff: + means over budget, - means under budget. "
+        "Price / Sq Ft = price in PKR divided by area."
     )
 
     display_cols = [
@@ -342,6 +527,12 @@ def _render_matcher_view(listings_with_metrics: pd.DataFrame) -> None:
         width="stretch",
         hide_index=True,
         column_config={
+            "listing_id": st.column_config.TextColumn("Listing ID"),
+            "title": st.column_config.TextColumn("Title"),
+            "area_name": st.column_config.TextColumn("Neighborhood"),
+            "zone": st.column_config.TextColumn("Zone"),
+            "bedrooms": st.column_config.NumberColumn("Beds", format="%d"),
+            "baths": st.column_config.NumberColumn("Baths", format="%d"),
             "price_crore": st.column_config.NumberColumn("Price (Cr)", format="%.2f"),
             "budget_diff_crore": st.column_config.NumberColumn(
                 "Budget Diff (Cr)",
@@ -374,13 +565,13 @@ def _render_matcher_view(listings_with_metrics: pd.DataFrame) -> None:
 
 def _render_sql_explorer_view(listings_df: pd.DataFrame, db_mtime_ns: int) -> None:
     """View 2: Dynamic HAVING filter, active summary, empty areas, and SQL inspector."""
-    st.subheader("SQLite Joins & Parameterized `HAVING`")
+    st.subheader("Neighborhood Explorer")
 
     area_counts = listings_df.groupby("area_name")["listing_id"].count().tolist()
     min_options = sorted({1, *(int(c) for c in area_counts)})
 
     min_listings = st.radio(
-        "Minimum Listings (`HAVING COUNT(l.listing_id) >= ?`)",
+        "Minimum Listings",
         options=min_options,
         index=0,
         horizontal=True,
@@ -390,12 +581,15 @@ def _render_sql_explorer_view(listings_df: pd.DataFrame, db_mtime_ns: int) -> No
     summary_df = load_area_summary_cached(str(DB_PATH), db_mtime_ns, int(min_listings))
     empty_areas_df = load_empty_areas_cached(str(DB_PATH), db_mtime_ns)
 
-    st.markdown("**Active Neighborhoods (`INNER JOIN + GROUP BY + HAVING`):**")
+    st.markdown("**Active Neighborhoods**")
     st.dataframe(
         summary_df,
         width="stretch",
         hide_index=True,
         column_config={
+            "area_name": st.column_config.TextColumn("Neighborhood"),
+            "zone": st.column_config.TextColumn("Zone"),
+            "listing_count": st.column_config.NumberColumn("Listings", format="%d"),
             "avg_price_crore": st.column_config.NumberColumn("Avg Price (Cr)", format="%.2f"),
             "min_price_crore": st.column_config.NumberColumn("Min Price (Cr)", format="%.2f"),
             "max_price_crore": st.column_config.NumberColumn("Max Price (Cr)", format="%.2f"),
@@ -403,17 +597,27 @@ def _render_sql_explorer_view(listings_df: pd.DataFrame, db_mtime_ns: int) -> No
             "avg_price_per_sqft": st.column_config.NumberColumn("Avg PKR / Sq Ft", format="%,.0f"),
         },
     )
+    st.caption("Query: `INNER JOIN` + `GROUP BY` + `HAVING COUNT(l.listing_id) >= ?`")
 
-    st.markdown("**Neighborhoods With Zero Listings (`LEFT JOIN ... WHERE l.listing_id IS NULL`):**")
+    st.markdown("**Neighborhoods With No Listings**")
     if empty_areas_df.empty:
-        st.success("Every neighborhood in `areas` currently has at least one listing.")
+        st.success("Every neighborhood currently has at least one listing.")
     else:
         empty_names = ", ".join(empty_areas_df["area_name"].tolist())
         st.warning(f"Catalog coverage gap detected: **{empty_names}** currently has **0** active listings.")
-        st.dataframe(empty_areas_df, width="stretch", hide_index=True)
+        st.dataframe(
+            empty_areas_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "area_id": st.column_config.TextColumn("Area ID"),
+                "area_name": st.column_config.TextColumn("Neighborhood"),
+                "zone": st.column_config.TextColumn("Zone"),
+            },
+        )
+    st.caption("Query: `LEFT JOIN ... WHERE l.listing_id IS NULL`")
 
-    with st.expander("Read-Only SQL Query Inspector (Parameterized — No f-strings)"):
-        st.caption("All queries execute via `sqlite3` with `?` placeholders and `contextlib.closing()`.")
+    with st.expander("SQL Query Inspector (read-only)"):
         st.markdown("**1. Active Neighborhood Summary (`params=(min_listings,)`)**")
         st.code(SQL_AREA_SUMMARY, language="sql")
         st.markdown("**2. Zero-Listing Neighborhoods (`LEFT JOIN`)**")
@@ -429,7 +633,7 @@ def _render_eda_charts_view(
 ) -> None:
     """View 3: 3 required honest charts + bonus PKR/SqFt chart + dynamic findings."""
     st.subheader("Karachi Housing Market Charts")
-    sns.set_theme(style="whitegrid")
+    sns.set_theme(style="dark")
 
     col_left, col_right = st.columns(2)
 
@@ -449,27 +653,30 @@ def _render_eda_charts_view(
             y="price_crore",
             hue="area_name",
             legend=False,
-            palette="viridis",
+            palette=_cycle_palette(len(median_by_area)),
+            edgecolor="none",
             ax=ax1,
         )
+        _apply_dark_chart_theme(fig1, ax1)
         y_max1 = float(median_by_area["price_crore"].max()) if not median_by_area.empty else 1.0
-        ax1.set_ylim(0, y_max1 * 1.22)
+        ax1.set_ylim(0, y_max1 * 1.24)
         for bar in ax1.patches:
             height = float(bar.get_height())
             if np.isfinite(height) and height > 0:
                 ax1.text(
                     bar.get_x() + bar.get_width() / 2.0,
-                    height + y_max1 * 0.025,
+                    height + y_max1 * 0.03,
                     f"{height:.2f} Cr",
                     ha="center",
                     va="bottom",
-                    fontsize=9,
+                    fontsize=8.8,
+                    fontweight="bold",
+                    color="#F8FAFC",
                 )
         ax1.set_xlabel("Neighborhood")
         ax1.set_ylabel("Median Price (PKR Crore)")
-        ax1.set_title("Median Home Price by Neighborhood")
+        ax1.set_title("Median Home Price by Neighborhood", pad=12)
         ax1.tick_params(axis="x", rotation=18)
-        sns.despine(ax=ax1)
         fig1.tight_layout()
         st.pyplot(fig1)
         plt.close(fig1)
@@ -495,24 +702,27 @@ def _render_eda_charts_view(
             y="median_price",
             hue="bed_label",
             legend=False,
-            palette="mako",
+            palette=_cycle_palette(len(median_by_bed)),
+            edgecolor="none",
             ax=ax2,
         )
+        _apply_dark_chart_theme(fig2, ax2)
         y_max2 = float(median_by_bed["median_price"].max()) if not median_by_bed.empty else 1.0
-        ax2.set_ylim(0, y_max2 * 1.24)
+        ax2.set_ylim(0, y_max2 * 1.26)
         for bar, (_, row) in zip(ax2.patches, median_by_bed.iterrows()):
             ax2.text(
                 bar.get_x() + bar.get_width() / 2.0,
-                bar.get_height() + y_max2 * 0.025,
+                bar.get_height() + y_max2 * 0.03,
                 f"{row['median_price']:.2f} Cr\n(n={int(row['count'])})",
                 ha="center",
                 va="bottom",
-                fontsize=8.5,
+                fontsize=8.4,
+                fontweight="bold",
+                color="#F8FAFC",
             )
         ax2.set_xlabel("Bedrooms")
         ax2.set_ylabel("Median Price (PKR Crore)")
-        ax2.set_title("Median Home Price by Bedroom Count")
-        sns.despine(ax=ax2)
+        ax2.set_title("Median Home Price by Bedroom Count", pad=12)
         fig2.tight_layout()
         st.pyplot(fig2)
         plt.close(fig2)
@@ -524,20 +734,36 @@ def _render_eda_charts_view(
     # Chart 3: Scatter Plot — Sq Ft vs Price (PKR Crore), legend titled "Neighborhood"
     st.markdown("#### 3. Area (Sq Ft) vs Price (PKR Crore)")
     fig3, ax3 = plt.subplots(figsize=(10.5, 4.6))
+    unique_areas = sorted(listings_with_metrics["area_name"].dropna().unique().tolist())
     sns.scatterplot(
         data=listings_with_metrics,
         x="sqft",
         y="price_crore",
         hue="area_name",
-        s=120,
-        alpha=0.9,
+        hue_order=unique_areas,
+        palette=_cycle_palette(len(unique_areas)),
+        s=135,
+        alpha=0.92,
+        edgecolor="#0F172A",
+        linewidth=0.8,
         ax=ax3,
     )
+    _apply_dark_chart_theme(fig3, ax3)
+    ax3.grid(True, axis="both", linestyle="--", linewidth=0.7, color=_DARK_GRID, alpha=0.8)
     ax3.set_xlabel("Area (Sq Ft)")
     ax3.set_ylabel("Price (PKR Crore)")
-    ax3.set_title("Home Size vs Price Across Karachi Neighborhoods")
-    ax3.legend(title="Neighborhood", loc="upper left", frameon=True)
-    sns.despine(ax=ax3)
+    ax3.set_title("Home Size vs Price Across Karachi Neighborhoods", pad=12)
+    legend = ax3.legend(
+        title="Neighborhood",
+        loc="upper left",
+        frameon=True,
+        facecolor=_DARK_BG,
+        edgecolor=_DARK_SPINE,
+        labelcolor=_DARK_TEXT,
+    )
+    if legend is not None:
+        legend.get_title().set_color("#F8FAFC")
+        legend.get_title().set_fontweight("bold")
     fig3.tight_layout()
     st.pyplot(fig3)
     plt.close(fig3)
@@ -546,8 +772,8 @@ def _render_eda_charts_view(
         "dots higher **up** are pricier. Compare dots at similar Sq Ft to see the neighborhood location premium."
     )
 
-    # Bonus Chart 4 (Stretch): Median Price per Sq Ft by Neighborhood (y-axis starts at 0)
-    st.markdown("#### 4. Bonus — Median Price per Sq Ft (PKR / Sq Ft) by Neighborhood")
+    # Chart 4 (Stretch): Median Price per Sq Ft by Neighborhood (y-axis starts at 0)
+    st.markdown("#### 4. Median Price per Sq Ft (PKR / Sq Ft) by Neighborhood")
     median_ppsf = (
         listings_with_metrics.groupby("area_name", as_index=False)["price_per_sqft"]
         .median()
@@ -562,26 +788,29 @@ def _render_eda_charts_view(
         y="price_per_sqft",
         hue="area_name",
         legend=False,
-        palette="crest",
+        palette=_cycle_palette(len(median_ppsf)),
+        edgecolor="none",
         ax=ax4,
     )
+    _apply_dark_chart_theme(fig4, ax4)
     y_max4 = float(median_ppsf["price_per_sqft"].max()) if not median_ppsf.empty else 1.0
-    ax4.set_ylim(0, y_max4 * 1.2)
+    ax4.set_ylim(0, y_max4 * 1.22)
     for bar in ax4.patches:
         height = float(bar.get_height())
         if np.isfinite(height) and height > 0:
             ax4.text(
                 bar.get_x() + bar.get_width() / 2.0,
-                height + y_max4 * 0.025,
+                height + y_max4 * 0.03,
                 f"{height:,.0f}",
                 ha="center",
                 va="bottom",
                 fontsize=9,
+                fontweight="bold",
+                color="#F8FAFC",
             )
     ax4.set_xlabel("Neighborhood")
     ax4.set_ylabel("Median Price / Sq Ft (PKR)")
-    ax4.set_title("Median Unit Price (PKR per Sq Ft) by Neighborhood")
-    sns.despine(ax=ax4)
+    ax4.set_title("Median Unit Price (PKR per Sq Ft) by Neighborhood", pad=12)
     fig4.tight_layout()
     st.pyplot(fig4)
     plt.close(fig4)
@@ -591,7 +820,7 @@ def _render_eda_charts_view(
     )
 
     st.divider()
-    st.markdown("#### Key Market Findings (Computed Live From Data)")
+    st.markdown("#### Key Market Findings")
     findings = _compute_dynamic_findings(listings_with_metrics, empty_areas_df, audit)
     for finding in findings:
         st.success(finding)
@@ -609,7 +838,7 @@ def _render_etl_audit_view(
 
     btn_col, download_col = st.columns([1, 1])
     with btn_col:
-        if st.button("Re-Run Repeatable ETL Pipeline", type="primary", width="stretch", key="rerun_etl_btn"):
+        if st.button("Re-Run Data Cleaning", type="primary", width="stretch", key="rerun_etl_btn"):
             _, fresh_report = run_housing_etl(areas_raw_df, listings_raw_df, DB_PATH)
             clear_db_caches()
             st.session_state["housing_report"] = fresh_report
@@ -658,20 +887,21 @@ def _render_etl_audit_view(
         if removed_df.empty:
             st.info("No rows were removed during ETL.")
         else:
-            st.dataframe(removed_df, width="stretch", hide_index=True)
+            st.dataframe(removed_df, width="stretch", hide_index=True, column_config=_AUDIT_COLUMN_CONFIG)
     with tab_kept:
-        st.caption("No blind `dropna()` was called — optional blank `year_built` rows are preserved.")
-        st.dataframe(audit["missing_year_built"], width="stretch", hide_index=True)
+        st.caption("Listings without a built year are kept, not deleted.")
+        st.dataframe(audit["missing_year_built"], width="stretch", hide_index=True, column_config=_AUDIT_COLUMN_CONFIG)
     with tab_raw:
-        st.dataframe(listings_raw_df, width="stretch", hide_index=True)
+        st.dataframe(listings_raw_df, width="stretch", hide_index=True, column_config=_AUDIT_COLUMN_CONFIG)
     with tab_clean:
-        st.dataframe(listings_with_metrics, width="stretch", hide_index=True)
+        st.dataframe(listings_with_metrics, width="stretch", hide_index=True, column_config=_AUDIT_COLUMN_CONFIG)
     with tab_json:
         st.json(report)
 
 
 def main() -> None:
     st.set_page_config(page_title="Karachi Housing Finder", layout="wide")
+    st.markdown(_DARK_EXECUTIVE_CSS, unsafe_allow_html=True)
 
     areas_raw_df = pd.read_csv(RAW_DIR / "areas.csv")
     listings_raw_df = pd.read_csv(RAW_DIR / "listings_raw.csv")
@@ -685,8 +915,9 @@ def main() -> None:
     audit = build_audit_details(listings_raw_df, listings_df, areas_raw_df)
 
     with st.sidebar:
-        st.header("Karachi Housing Finder")
-        st.caption("Week 2 Portfolio Project · ETL + SQLite + Matcher + Honest EDA")
+        st.markdown("<div class='sidebar-brand'>Karachi Housing Finder</div>", unsafe_allow_html=True)
+        pill_text = html.escape(f"Data ready · {len(listings_df)} listings")
+        st.markdown(f"<span class='status-pill'>{pill_text}</span>", unsafe_allow_html=True)
         st.divider()
         active_view = st.radio(
             "Navigate View",
@@ -706,10 +937,17 @@ def main() -> None:
             key="sidebar_export_csv",
         )
 
-    st.title("Karachi Housing Finder")
-    st.caption(
-        "Repeatable ETL pipeline, parameterized SQLite joins, Euclidean closest-home matcher, "
-        "and honest neighborhood & pricing analytics for Karachi residential listings."
+    st.markdown(
+        """
+        <div class="hero-banner">
+            <div class="hero-eyebrow">Karachi · Residential listings</div>
+            <h1 class="hero-title">Karachi Housing Finder</h1>
+            <p class="hero-subtitle">
+                Pick your bedrooms, size and budget, and see the closest matching homes in Karachi, based on cleaned listing data.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     median_price = float(listings_with_metrics["price_crore"].median()) if not listings_with_metrics.empty else 0.0
