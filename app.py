@@ -454,8 +454,17 @@ def _render_eda_charts_view(
         )
         y_max1 = float(median_by_area["price_crore"].max()) if not median_by_area.empty else 1.0
         ax1.set_ylim(0, y_max1 * 1.22)
-        for container in ax1.containers:
-            ax1.bar_label(container, fmt="%.2f Cr", padding=3, fontsize=9)
+        for bar in ax1.patches:
+            height = float(bar.get_height())
+            if np.isfinite(height) and height > 0:
+                ax1.text(
+                    bar.get_x() + bar.get_width() / 2.0,
+                    height + y_max1 * 0.025,
+                    f"{height:.2f} Cr",
+                    ha="center",
+                    va="bottom",
+                    fontsize=9,
+                )
         ax1.set_xlabel("Neighborhood")
         ax1.set_ylabel("Median Price (PKR Crore)")
         ax1.set_title("Median Home Price by Neighborhood")
@@ -558,8 +567,17 @@ def _render_eda_charts_view(
     )
     y_max4 = float(median_ppsf["price_per_sqft"].max()) if not median_ppsf.empty else 1.0
     ax4.set_ylim(0, y_max4 * 1.2)
-    for container in ax4.containers:
-        ax4.bar_label(container, labels=[f"{v:,.0f}" for v in median_ppsf["price_per_sqft"]], padding=3, fontsize=9)
+    for bar in ax4.patches:
+        height = float(bar.get_height())
+        if np.isfinite(height) and height > 0:
+            ax4.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                height + y_max4 * 0.025,
+                f"{height:,.0f}",
+                ha="center",
+                va="bottom",
+                fontsize=9,
+            )
     ax4.set_xlabel("Neighborhood")
     ax4.set_ylabel("Median Price / Sq Ft (PKR)")
     ax4.set_title("Median Unit Price (PKR per Sq Ft) by Neighborhood")
