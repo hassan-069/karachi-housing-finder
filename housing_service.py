@@ -279,32 +279,84 @@ def build_audit_details(
     }
 
 
+SQL_ALL_LISTINGS = """
+    SELECT
+        l.listing_id,
+        l.title,
+        a.area_name,
+        a.zone,
+        l.bedrooms,
+        l.baths,
+        l.sqft,
+        l.price_crore,
+        l.year_built
+    FROM listings AS l
+    INNER JOIN areas AS a ON l.area_id = a.area_id
+    ORDER BY l.listing_id ASC;
+""".strip()
+
+SQL_AREA_SUMMARY = """
+    SELECT
+        a.area_name,
+        a.zone,
+        COUNT(l.listing_id) AS listing_count,
+        ROUND(AVG(l.price_crore), 2) AS avg_price_crore,
+        ROUND(MIN(l.price_crore), 2) AS min_price_crore,
+        ROUND(MAX(l.price_crore), 2) AS max_price_crore,
+        ROUND(AVG(l.sqft), 0) AS avg_sqft,
+        ROUND(AVG(l.price_crore * 10000000.0 / NULLIF(l.sqft, 0)), 0) AS avg_price_per_sqft
+    FROM areas AS a
+    INNER JOIN listings AS l ON a.area_id = l.area_id
+    GROUP BY a.area_name, a.zone
+    HAVING COUNT(l.listing_id) >= ?
+    ORDER BY avg_price_crore DESC, a.area_name ASC;
+""".strip()
+
+SQL_EMPTY_AREAS = """
+    SELECT
+        a.area_id,
+        a.area_name,
+        a.zone
+    FROM areas AS a
+    LEFT JOIN listings AS l ON a.area_id = l.area_id
+    WHERE l.listing_id IS NULL
+    ORDER BY a.area_name ASC;
+""".strip()
+
+
+def _require_db_path(db_path: Path) -> Path:
+    """Validate that the SQLite database path exists before opening a connection."""
+    target_db = Path(db_path)
+    if not target_db.exists():
+        raise FileNotFoundError(f"SQLite database not found: {target_db}")
+    return target_db
+
+
 def query_all_listings(db_path: Path) -> pd.DataFrame:
     """Task 2a: Return all clean listings joined with neighborhood `zone` from SQLite."""
-    # TODO (Task 2a): INNER JOIN listings l + areas a ON l.area_id = a.area_id
-    # Hint:
-    #   Select l.listing_id, l.title, a.area_name, a.zone, l.bedrooms, l.baths, l.sqft, l.price_crore, l.year_built
-    #   Order by l.listing_id ASC and return pd.read_sql_query(sql, conn).
-    raise NotImplementedError("Task 2a: Implement query_all_listings() in housing_service.py")
+    target_db = _require_db_path(db_path)
+    with closing(sqlite3.connect(target_db)) as conn:
+        return pd.read_sql_query(SQL_ALL_LISTINGS, conn)
 
 
 def query_area_summary(db_path: Path, min_listings: int = 1) -> pd.DataFrame:
     """Task 2b: INNER JOIN + GROUP BY + parameterized HAVING COUNT(l.listing_id) >= ?."""
-    # TODO (Task 2b): Summarize listings count, ROUND(AVG(l.price_crore), 2), and ROUND(AVG(l.sqft), 0) per area
-    # Hint:
-    #   GROUP BY a.area_name, a.zone
-    #   HAVING COUNT(l.listing_id) >= ?   (pass params=(min_listings,) — never f-strings!)
-    #   ORDER BY avg_price_crore DESC
-    raise NotImplementedError("Task 2b: Implement query_area_summary() in housing_service.py")
+    if isinstance(min_listings, bool) or not isinstance(min_listings, (int, np.integer)):
+        raise ValueError("min_listings must be a non-negative integer.")
+    min_count = int(min_listings)
+    if min_count < 0:
+        raise ValueError("min_listings must be >= 0.")
+
+    target_db = _require_db_path(db_path)
+    with closing(sqlite3.connect(target_db)) as conn:
+        return pd.read_sql_query(SQL_AREA_SUMMARY, conn, params=(min_count,))
 
 
 def query_empty_areas(db_path: Path) -> pd.DataFrame:
     """Task 2c: LEFT JOIN + WHERE l.listing_id IS NULL to find areas with zero listings."""
-    # TODO (Task 2c): Find neighborhoods in LEFT table (`areas a`) with NO matching rows in `listings l`
-    # Hint:
-    #   FROM areas a LEFT JOIN listings l ON a.area_id = l.area_id WHERE l.listing_id IS NULL;
-    #   Should return Bahria Town!
-    raise NotImplementedError("Task 2c: Implement query_empty_areas() in housing_service.py")
+    target_db = _require_db_path(db_path)
+    with closing(sqlite3.connect(target_db)) as conn:
+        return pd.read_sql_query(SQL_EMPTY_AREAS, conn)
 
 
 def find_similar_homes(
