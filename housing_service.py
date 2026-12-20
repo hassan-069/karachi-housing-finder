@@ -367,24 +367,71 @@ def find_similar_homes(
     top_n: int = 5,
 ) -> pd.DataFrame:
     """
-    Task 3: Rank the closest matching Karachi homes by [bedrooms, sqft, price_crore].
-    Uses min-max scaling (0..1) + Euclidean distance (`np.linalg.norm(home_vec - target_vec)`).
+    Rank the closest matching Karachi homes by `MATCH_FEATURE_COLS`
+    (`bedrooms`, `sqft`, `price_crore`) using min-max scaling and Euclidean distance.
+
+    How it works:
+      1. Min-max scaling maps each feature column onto a shared `[0.0, 1.0]` scale
+         so large-magnitude features (e.g., Sq Ft in the thousands) do not drown out
+         small-magnitude features (e.g., Bedrooms in single digits).
+      2. Zero-span columns (constant values or a single-row subset) fall back to
+         `span = 1.0` to prevent division by zero.
+      3. The buyer's target vector is scaled using the EXACT same `col_min` and
+         `safe_span` as the candidate listings.
+      4. Euclidean distance (`np.linalg.norm(norm_matrix - target_norm, axis=1)`)
+         measures straight-line closeness across all three scaled dimensions and
+         is converted to a `0..100%` `match_pct` score via `1 - dist / sqrt(d)`.
+
+    Why Euclidean distance instead of cosine similarity?
+      Cosine similarity compares only the *direction* (ratio) of two vectors and
+      ignores magnitude/scale. A 2-bed / 1000 sqft / 1.5 Cr apartment and a
+      4-bed / 2000 sqft / 3.0 Cr house share the exact same ratio and would score
+      100% identical under cosine similarity, even though they are completely
+      different homes for a buyer.
     """
-    # TODO (Task 3): Implement min-max scaling + Euclidean distance matching
-    # Hints:
-    #   1. Convert MATCH_FEATURE_COLS to a 2D float NumPy array:
-    #        raw_matrix = listings_df[MATCH_FEATURE_COLS].to_numpy(dtype=np.float64)
-    #   2. Min-max scale columns to 0..1:
-    #        col_min = raw_matrix.min(axis=0)
-    #        col_max = raw_matrix.max(axis=0)
-    #        safe_span = np.where(col_max - col_min == 0, 1.0, col_max - col_min)
-    #        norm_matrix = (raw_matrix - col_min) / safe_span
-    #   3. Scale target vector with the EXACT same col_min and safe_span:
-    #        target_raw = np.array([float(target_bedrooms), float(target_sqft), float(target_price_crore)])
-    #        target_norm = (target_raw - col_min) / safe_span
-    #   4. Compute distance per home: dist = float(np.linalg.norm(norm_matrix[i] - target_norm))
-    #   5. Convert distance to 0..100% match score:
-    #        max_dist = float(np.sqrt(len(MATCH_FEATURE_COLS)))
-    #        match_pct = round(max(0.0, 1.0 - dist / max_dist) * 100, 1)
-    #   6. Attach `ranked["match_pct"] = match_scores`, sort descending, return `.head(top_n)`.
-    raise NotImplementedError("Task 3: Implement find_similar_homes() in housing_service.py")
+    if isinstance(top_n, bool) or not isinstance(top_n, (int, np.integer)) or int(top_n) < 1:
+        raise ValueError("top_n must be an integer >= 1.")
+    limit = int(top_n)
+
+    missing_cols = [col for col in MATCH_FEATURE_COLS if col not in listings_df.columns]
+    if missing_cols:
+        raise ValueError(f"listings_df is missing required match columns: {missing_cols}")
+
+    target_raw = np.array(
+        [float(target_bedrooms), float(target_sqft), float(target_price_crore)],
+        dtype=np.float64,
+    )
+    if not np.all(np.isfinite(target_raw)):
+        raise ValueError("Target bedrooms, sqft, and price_crore must be finite numbers.")
+
+    if listings_df.empty:
+        empty = add_price_per_sqft(listings_df.copy()) if "sqft" in listings_df.columns and "price_crore" in listings_df.columns else listings_df.copy()
+        empty["match_pct"] = pd.Series(dtype=float)
+        empty["budget_diff_crore"] = pd.Series(dtype=float)
+        return empty
+
+    ranked = listings_df.copy()
+    raw_matrix = ranked[MATCH_FEATURE_COLS].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float64)
+    if not np.all(np.isfinite(raw_matrix)):
+        raise ValueError("Feature columns used for matching must contain only finite numeric values.")
+
+    col_min = raw_matrix.min(axis=0)
+    col_max = raw_matrix.max(axis=0)
+    safe_span = np.where((col_max - col_min) == 0, 1.0, col_max - col_min)
+
+    norm_matrix = (raw_matrix - col_min) / safe_span
+    target_norm = (target_raw - col_min) / safe_span
+
+    distances = np.linalg.norm(norm_matrix - target_norm, axis=1)
+    max_dist = float(np.sqrt(len(MATCH_FEATURE_COLS)))
+    ranked["match_pct"] = np.round(np.maximum(0.0, 1.0 - distances / max_dist) * 100.0, 1)
+    ranked["budget_diff_crore"] = np.round(
+        pd.to_numeric(ranked["price_crore"], errors="coerce") - float(target_price_crore),
+        2,
+    )
+    ranked = add_price_per_sqft(ranked)
+
+    sort_cols = ["match_pct", "listing_id"] if "listing_id" in ranked.columns else ["match_pct"]
+    sort_asc = [False, True] if "listing_id" in ranked.columns else [False]
+
+    return ranked.sort_values(sort_cols, ascending=sort_asc).head(limit).reset_index(drop=True)
