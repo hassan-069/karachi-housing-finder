@@ -2,7 +2,7 @@
 
 An end-to-end residential property analytics application for Karachi built with **Python**, **Pandas**, **NumPy**, **SQLite**, **Matplotlib/Seaborn**, and **Streamlit**.
 
-> **Bootcamp Context:** Built as **Assignment No. 2 (Week 2 — Data Analysis & Engineering)** for the **PSEB / NED University AI Engineering Bootcamp**. All bootcamp metadata is kept here in the README rather than inside the end-user app interface.
+> **Bootcamp Context:** Built as **Assignment No. 2 (Week 2 — Data Analysis & Engineering)** for the **PSEB / NED University AI Engineering Bootcamp**.
 
 ---
 
@@ -22,12 +22,12 @@ Homebuyers need a reliable web app where they can pick their preferred **Bedroom
 
 ```mermaid
 flowchart LR
-    A["data/raw/<br/>areas.csv (6 rows)<br/>listings_raw.csv (23 rows)"] --> B["Repeatable ETL Pipeline<br/>housing_service.run_housing_etl()"]
-    B --> C["data/cleaned/karachi_housing.db<br/>SQLite (areas + listings)<br/>(gitignored, auto-rebuilt)"]
-    B --> D["data/cleaned/quality_report.json<br/>(tracked audit artifact)"]
-    C --> E["Parameterized SQLite Queries<br/>INNER JOIN + HAVING<br/>LEFT JOIN IS NULL"]
-    E --> F["Closest Home Matcher<br/>Min-Max Scaling +<br/>Euclidean Distance"]
-    E --> G["Streamlit App (app.py)<br/>Dark Executive Theme<br/>4 Interactive Views"]
+    A["Raw CSVs<br/>data/raw/"] --> B["ETL Pipeline<br/>housing_service.py"]
+    B --> C["SQLite DB<br/>(auto-rebuilt)"]
+    B --> D["quality_report.json<br/>(tracked)"]
+    C --> E["SQL Queries<br/>joins + HAVING"]
+    E --> F["Matcher<br/>Euclidean"]
+    E --> G["Streamlit App<br/>app.py (4 views)"]
     F --> G
     D --> G
 ```
@@ -45,9 +45,9 @@ flowchart LR
   - Safe CSV download with string-only spreadsheet formula neutralization.
 - **2. Neighborhood Explorer:**
   - Dynamic `Minimum Listings` filter powering a parameterized `INNER JOIN + GROUP BY + HAVING COUNT(l.listing_id) >= ?` summary.
-  - Zero-listing coverage gap detection via `LEFT JOIN ... WHERE l.listing_id IS NULL`.
+  - Detects neighborhoods with no listings via `LEFT JOIN ... WHERE l.listing_id IS NULL`.
   - Expandable read-only **SQL Query Inspector** displaying the exact SQL statements executed.
-- **3. Market Charts (Honest Visualizations):**
+- **3. Market Charts:**
   - **Bar Chart 1:** Median Price by Neighborhood (y-axis starts at `0`, value labels).
   - **Bar Chart 2:** Median Price by Bedrooms (y-axis starts at `0`, value labels + `n=` sample counts).
   - **Scatter Plot 3:** Area (Sq Ft) vs Price (PKR Crore), colored by neighborhood, legend titled **`"Neighborhood"`**.
@@ -79,21 +79,21 @@ flowchart LR
 | After IQR Outlier Filter | **20** | Compute `Q1 = 2.4`, `Q3 = 5.9`, `Upper = Q3 + 1.5 * IQR = 11.15` Cr strictly **after** dedup and non-positive removal; drop `price_crore > 11.15` | Dropped `H122` (`999.0` Cr, `1` row); luxury homes `H103` (`9.5` Cr) and `H107` (`8.5` Cr) preserved |
 | Blank Optional Fields | **4 kept** | Do **not** call blind `dropna()` — keep optional blank `year_built` rows | Kept `H104`, `H108`, `H112`, `H120` |
 
-### Key Verified Market Findings (From Clean Data)
+### Key Findings
 
-- **Neighborhood Price Gap:** **DHA Phase 6** leads at a median of **5.50 Cr**, while **Gulshan-e-Iqbal** is lowest at **2.15 Cr** (~**2.6x** spread).
+- **Neighborhood Price Gap:** **DHA Phase 6** leads at a median of **5.50 Cr**, while **Gulshan-e-Iqbal** is lowest at **2.15 Cr** (about **2.6x** spread).
 - **Unit Value Shift (`PKR / Sq Ft`):** By price per square foot, **Clifton** ranks highest (**PKR 23,524/sqft** median), ahead of **DHA Phase 6** (**PKR 22,552/sqft** median).
-- **Outlier Distortion Proof:** Removing the single `999.0` Cr typo drops the mean price from **51.48 Cr** to **4.11 Cr**, while the median barely moves (**3.90 Cr** $\rightarrow$ **3.75 Cr**).
-- **Catalog Coverage Gap:** **1** neighborhood has zero listings yet: **Bahria Town** (`A06`, Malir zone).
+- **Outlier Distortion Proof:** Removing the single `999.0` Cr typo drops the mean price from **51.48 Cr** to **4.11 Cr**, while the median barely moves (**3.90 Cr** → **3.75 Cr**).
+- **Neighborhood With No Listings:** **1** neighborhood has zero listings yet: **Bahria Town** (`A06`, Malir zone).
 
 ---
 
 ## Methodology Notes
 
 ### Why Euclidean Distance Instead of Cosine Similarity?
-Cosine similarity measures only the **angle (ratio)** between two vectors and ignores overall size/scale. A `2-bed / 1,000 sqft / 1.5 Cr` apartment and a `4-bed / 2,000 sqft / 3.0 Cr` house share the exact same ratio and would score 100% identical under cosine similarity. By min-max scaling `[bedrooms, sqft, price_crore]` onto `[0.0, 1.0]` (with zero-span divide-by-zero protection) and computing **Euclidean distance** (`np.linalg.norm`), the matcher treats both size and budget honestly.
+Cosine similarity measures only the **angle (ratio)** between two vectors and ignores overall size/scale. A `2-bed / 1,000 sqft / 1.5 Cr` apartment and a `4-bed / 2,000 sqft / 3.0 Cr` house share the exact same ratio and would score 100% identical under cosine similarity. By min-max scaling `[bedrooms, sqft, price_crore]` onto `[0.0, 1.0]` (with zero-span divide-by-zero protection) and computing **Euclidean distance** (`np.linalg.norm`), the matcher treats size and budget fairly.
 
-### Honest Chart Principles
+### Chart Rules
 - All bar charts start their **y-axis at `0`** so relative bar lengths remain visually truthful.
 - Every bar displays an exact **value label** (plus `n=` sample counts on the bedroom chart).
 - The scatter plot colors points by neighborhood with the legend titled **`"Neighborhood"`**.
@@ -109,7 +109,7 @@ Cosine similarity measures only the **angle (ratio)** between two vectors and ig
 - **String-Only CSV Formula Neutralization:** `sanitize_csv_for_export()` prefixes dangerous leading characters (`=`, `+`, `-`, `@`, `\t`, `\r`) **only on string/object columns**, keeping numeric columns (e.g., `-0.5` budget diffs) completely intact.
 - **Native JSON Types:** `quality_report.json` casts all counts and bounds to native Python `int`/`float` with deterministic rounding and zero timestamps (ensuring exact idempotent equality across runs).
 - **Raw Data Immutability:** `data/raw/areas.csv` and `data/raw/listings_raw.csv` are never modified and are verified against SHA-256 hashes stored in `tests/raw_hashes_baseline.json`.
-- **Cache Hygiene:** `@st.cache_data` loaders are keyed on DB file `st_mtime_ns` and explicitly cleared when data cleaning is re-run.
+- **Caching:** `@st.cache_data` loaders are keyed on DB file `st_mtime_ns` and explicitly cleared when data cleaning is re-run.
 
 ---
 
@@ -128,6 +128,10 @@ Matching the bootcamp repository convention:
 > Always quote paths containing spaces. Calling `.venv\Scripts\python.exe` / `.venv\Scripts\pytest.exe` directly avoids global PowerShell `ExecutionPolicy` blocks on `Activate.ps1`.
 
 ```powershell
+# 0. Clone the repository
+git clone https://github.com/hassan-069/karachi-housing-finder.git
+cd karachi-housing-finder
+
 # 1. Create virtual environment
 python -m venv ".venv"
 
@@ -145,6 +149,10 @@ python -m venv ".venv"
 
 ### macOS / Linux (Bash)
 ```bash
+# 0. Clone the repository
+git clone https://github.com/hassan-069/karachi-housing-finder.git
+cd karachi-housing-finder
+
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -177,7 +185,7 @@ streamlit run app.py
 ## Project Structure
 
 ```text
-House Finder Project/
+karachi-housing-finder/
 ├── .streamlit/
 │   └── config.toml                 # Dark Executive Streamlit theme config
 ├── data/
@@ -200,9 +208,9 @@ House Finder Project/
 
 ---
 
-## Stretch & Extra Enhancements Included
+## Extra Features
 
-- **`Price / Sq Ft (PKR)`** derived metric integrated across matcher cards, comparison table, SQL area summary, bonus bar chart, and CSV exports.
+- **`Price / Sq Ft (PKR)`** derived metric integrated across matcher cards, comparison table, SQL area summary, price-per-sq-ft bar chart, and CSV exports.
 - **`Budget Diff (Cr)`** signed difference against buyer target budget (`+` over budget, `-` under budget).
 - **Extended test suite + headless `AppTest`** covering security, edge cases, and raw-file SHA-256 immutability.
 - **Interactive Data Quality Funnel & Outlier Impact Proof** in the ETL Audit view.
